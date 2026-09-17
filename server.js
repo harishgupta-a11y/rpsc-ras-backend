@@ -506,47 +506,158 @@ app.post(['/api/quiz/youtube-match', '/api/api/quiz/youtube-match', '/quiz/youtu
         const ytInfo = await getYoutubeDetails(rawInput);
         console.log(`[YT Practice] Extracted Video Title: "${ytInfo.videoTitle}"`);
 
-        console.log(`[YT Practice] Extracting keywords using Gemini...`);
-        let keywords = [];
-        try {
-            keywords = await aiEngine.extractKeywordsFromTranscript(ytInfo.contentForAi);
-        } catch (aiErr) {
-            console.warn("[YT Practice] AI keyword extraction failed, using title fallback:", aiErr.message);
-        }
+        // 1. Comprehensive RPSC/RAS Stop Words List to prevent generic cross-topic pollution
+        const STOP_WORDS = new Set([
+            'राजस्थान', 'आरपीएससी', 'आरएएस', 'rpsc', 'ras', 'rajasthan', '2022', '2023', '2024', '2025', '2026',
+            'live', 'class', 'classes', 'part', 'episode', 'ep', 'session', 'batch', 'revision', 'target',
+            'by', 'sir', 'madam', 'maam', 'special', 'super', 'marathon', 'trick', 'tricks', 'important',
+            'questions', 'mcq', 'mcqs', 'quiz', 'test', 'exam', 'paper', 'complete', 'full', 'all',
+            'free', 'online', 'course', 'preparation', 'prelims', 'mains', 'pre', 'gk', 'gs', 'gyan',
+            'shala', 'academy', 'classes', 'utkarsh', 'parishkar', 'subhash', 'charan', 'dhundhara',
+            'hindi', 'english', 'medium', 'pdf', 'notes', 'video', 'lecture', 'and', 'or', 'the', 'in', 'of',
+            'for', 'to', 'with', 'from', 'at', 'on', 'a', 'an', 'is', 'are', 'was', 'were', 'के', 'का', 'की',
+            'में', 'से', 'पर', 'और', 'एवं', 'व', 'को', 'लिए', 'यह', 'वह', 'है', 'हैं', 'था', 'थे', 'थी',
+            'होगा', 'होगी', 'होगा', 'कर', 'करें', 'रहा', 'रही', 'रहे', 'द्वारा', 'सहित', 'विशेष', 'महत्वपूर्ण',
+            'संपूर्ण', 'टॉप', 'top', 'best', 'new', 'series', 'day', 'days', 'hours', 'hour', 'minute', 'today',
+            'इतिहास', 'history', 'कला', 'संस्कृति', 'culture', 'भूगोल', 'geography', 'राजव्यवस्था', 'polity', 'अर्थव्यवस्था', 'economy'
+        ]);
 
-        // If AI returned empty, extract simple keywords from video title
-        if (!keywords || keywords.length === 0) {
-            keywords = (ytInfo.videoTitle || 'राजस्थान भूगोल').split(/[\s\-–|:;,]+/).filter(w => w.length > 2);
-        }
-        console.log(`[YT Practice] Extracted keywords:`, keywords);
+        // 2. Tokenize video title and transcript content
+        const combinedText = `${ytInfo.videoTitle || ''} ${ytInfo.contentForAi || ''}`.toLowerCase();
+        const rawTokens = combinedText
+            .replace(/[^\u0900-\u097Fa-zA-Z0-9\s]/g, ' ')
+            .split(/\s+/)
+            .map(t => t.trim())
+            .filter(t => t.length >= 3 && !STOP_WORDS.has(t));
 
-        console.log(`[YT Practice] Fetching matched questions from database...`);
-        let questions = [];
-        try {
-            questions = await db.getQuestionsByKeywords(keywords, limitVal, lang);
-        } catch (dbErr) {
-            console.error("[YT Practice] getQuestionsByKeywords failed:", dbErr.message);
-        }
+        const tokenCounts = {};
+        rawTokens.forEach(tok => {
+            tokenCounts[tok] = (tokenCounts[tok] || 0) + 1;
+        });
 
-        // Fallback: If no direct keyword match, provide high-yield Chapter 1 questions for practice
-        if (!questions || questions.length === 0) {
-            console.log(`[YT Practice] No direct keyword match, loading verified practice questions for language: ${lang}`);
-            const subId = lang === 'HI' ? 2254 : 2253;
-            try {
-                questions = await db.all(
-                    "SELECT q.*, 'Rajasthan GK' as topic_name FROM questions q WHERE q.minute_topic_id = ? ORDER BY RANDOM() LIMIT ?",
-                    [subId, limitVal]
-                );
-            } catch (e) {
-                console.error("[YT Practice] Fallback query failed:", e.message);
+        // 3. Load syllabus topics & subtopics to perform semantic syllabus mapping
+        const allMinutes = await db.all('SELECT minute_topic_id, topic_id, minute_topic_name, language FROM minute_topics');
+        const allTopics = await db.all('SELECT topic_id, topic_name FROM topics');
+
+        let bestSubtopic = null;
+        let highestSubScore = 0;
+
+        for (const mt of allMinutes) {
+            const mtLower = mt.minute_topic_name.toLowerCase();
+            let score = 0;
+            for (const [token, count] of Object.entries(tokenCounts)) {
+                if (mtLower.includes(token)) {
+                    score += (token.length >= 5 ? 5 : 2) * Math.min(count, 3);
+                }
+            }
+            if (score > highestSubScore) {
+                highestSubScore = score;
+                bestSubtopic = mt;
             }
         }
 
-        console.log(`[YT Practice] Returning ${questions.length} questions.`);
+        let bestTopic = null;
+        let highestTopicScore = 0;
+
+        for (const top of allTopics) {
+            const topLower = top.topic_name.toLowerCase();
+            let score = 0;
+            for (const [token, count] of Object.entries(tokenCounts)) {
+                if (topLower.includes(token)) {
+                    score += (token.length >= 5 ? 4 : 2) * Math.min(count, 3);
+                }
+            }
+            if (score > highestTopicScore) {
+                highestTopicScore = score;
+                bestTopic = top;
+            }
+        }
+
+        console.log(`[YT Practice] Matching results:`, {
+            subtopic: bestSubtopic ? `${bestSubtopic.minute_topic_id} - ${bestSubtopic.minute_topic_name}` : null,
+            subScore: highestSubScore,
+            topic: bestTopic ? `${bestTopic.topic_id} - ${bestTopic.topic_name}` : null,
+            topicScore: highestTopicScore,
+            significantTokens: Object.keys(tokenCounts).slice(0, 8)
+        });
+
+        let questions = [];
+
+        // STRATEGY 1: Fetch questions directly from the matched subtopic
+        if (bestSubtopic && highestSubScore >= 4) {
+            questions = await db.all(
+                `SELECT q.*, t.topic_name FROM questions q
+                 JOIN topics t ON q.topic_id = t.topic_id
+                 WHERE q.minute_topic_id = ? AND q.language = ?
+                 ORDER BY RANDOM() LIMIT ?`,
+                [bestSubtopic.minute_topic_id, lang, limitVal]
+            );
+
+            // If questions count is low and subtopic language differed, check paired subtopic
+            if ((!questions || questions.length === 0) && bestSubtopic.language !== lang) {
+                const pairedSub = allMinutes.find(m => 
+                    m.topic_id === bestSubtopic.topic_id && 
+                    m.language === lang && 
+                    Math.abs(m.minute_topic_id - bestSubtopic.minute_topic_id) <= 2
+                );
+                if (pairedSub) {
+                    questions = await db.all(
+                        `SELECT q.*, t.topic_name FROM questions q
+                         JOIN topics t ON q.topic_id = t.topic_id
+                         WHERE q.minute_topic_id = ? AND q.language = ?
+                         ORDER BY RANDOM() LIMIT ?`,
+                        [pairedSub.minute_topic_id, lang, limitVal]
+                    );
+                }
+            }
+        }
+
+        // STRATEGY 2: If subtopic had fewer questions or only topic matched, fetch from parent topic
+        const matchedTopicId = (bestSubtopic && highestSubScore >= 4) ? bestSubtopic.topic_id : (highestTopicScore >= 3 && bestTopic ? bestTopic.topic_id : null);
+        if (matchedTopicId && (!questions || questions.length < limitVal)) {
+            const existingIds = (questions || []).map(q => q.question_id);
+            const needed = limitVal - (questions ? questions.length : 0);
+            const notInClause = existingIds.length > 0 ? `AND q.question_id NOT IN (${existingIds.join(',')})` : '';
+
+            const topicQuestions = await db.all(
+                `SELECT q.*, t.topic_name FROM questions q
+                 JOIN topics t ON q.topic_id = t.topic_id
+                 WHERE q.topic_id = ? AND q.language = ? ${notInClause}
+                 ORDER BY RANDOM() LIMIT ?`,
+                [matchedTopicId, lang, needed]
+            );
+            questions = [...(questions || []), ...topicQuestions];
+        }
+
+        // STRATEGY 3: Clean token search across question text (filtered strictly against stop words)
+        if (!questions || questions.length === 0) {
+            const specificTokens = Object.keys(tokenCounts).filter(t => t.length >= 4).slice(0, 5);
+            if (specificTokens.length > 0) {
+                questions = await db.getQuestionsByKeywords(specificTokens, limitVal, lang);
+            }
+        }
+
+        console.log(`[YT Practice] Final matched questions count: ${questions ? questions.length : 0}`);
+
+        // ZERO SILENT POLLUTION: If no questions match this specific video, tell the user gracefully
+        if (!questions || questions.length === 0) {
+            return res.status(200).json({
+                video_id: ytInfo.cleanVideoId,
+                video_title: ytInfo.videoTitle,
+                matched: false,
+                question_count: 0,
+                questions: [],
+                message: lang === 'EN'
+                    ? `No questions found in our database matching the topic of this video ("${ytInfo.videoTitle}"). Please practice using syllabus topic navigation or try another specific lecture.`
+                    : `इस वीडियो के विषय ("${ytInfo.videoTitle}") से संबंधित प्रश्न वर्तमान डेटाबेस में उपलब्ध नहीं हैं। कृपया सीधे पाठ्यक्रम हब से संबंधित टॉपिक चुनकर अभ्यास करें या कोई अन्य विशिष्ट व्याख्यान लिंक दर्ज करें।`
+            });
+        }
+
         res.status(200).json({
             video_id: ytInfo.cleanVideoId,
             video_title: ytInfo.videoTitle,
-            keywords: keywords,
+            matched: true,
+            matched_topic: bestSubtopic?.minute_topic_name || bestTopic?.topic_name || null,
             question_count: questions.length,
             questions: questions
         });
@@ -625,6 +736,28 @@ app.all(['/api/quiz/generate', '/quiz/generate'], checkSubscription, async (req,
     const questionFormat = payload.questionFormat || payload.question_format || 'ALL';
     const sId = payload.subjectId || payload.subject_id || req.query.subjectId || req.query.subject_id || null;
 
+    // Direct by-IDs fetch for fast re-test of wrong/unattempted questions with zero local bloat
+    let rawQuestionIds = payload.questionIds || payload.question_ids;
+    if (typeof rawQuestionIds === 'string') {
+        rawQuestionIds = rawQuestionIds.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
+    }
+    if (Array.isArray(rawQuestionIds) && rawQuestionIds.length > 0) {
+        try {
+            const placeholders = rawQuestionIds.map(() => '?').join(',');
+            const rows = await db.all(`SELECT * FROM questions WHERE question_id IN (${placeholders})`, rawQuestionIds);
+            const rowMap = new Map(rows.map(r => [r.question_id, r]));
+            const ordered = rawQuestionIds.map(id => rowMap.get(id)).filter(Boolean);
+            return res.status(200).json({
+                user_id: userId,
+                question_count: ordered.length,
+                questions: ordered
+            });
+        } catch (idErr) {
+            console.error('[Quiz Engine] Error fetching questions by IDs:', idErr.message);
+            return res.status(500).json({ error: "Failed to fetch questions by IDs: " + idErr.message });
+        }
+    }
+
     try {
         console.log(`[Quiz Engine] Compiling ${count} questions. SubjectId: ${sId}, Topics:`, topicIds, `MinuteTopicId: ${minuteTopicId}`, `Language: ${language}`, `Difficulty: ${difficulty}`, `Month: ${month}`, `Year: ${year}`);
         let questions = await db.generateQuiz(userId, topicIds || [], count, language, minuteTopicId, difficulty, month, year, questionFormat, sId);
@@ -667,6 +800,31 @@ app.all(['/api/quiz/generate', '/quiz/generate'], checkSubscription, async (req,
         });
     } catch (err) {
         res.status(500).json({ error: "Failed to generate quiz: " + err.message });
+    }
+});
+
+// Dedicated By-IDs Question Retrieval Endpoint
+app.all(['/api/quiz/by-ids', '/quiz/by-ids'], checkSubscription, async (req, res) => {
+    const payload = req.method === 'GET' ? req.query : (req.body || {});
+    let questionIds = payload.questionIds || payload.question_ids || payload.ids;
+    if (typeof questionIds === 'string') {
+        questionIds = questionIds.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
+    }
+    if (!Array.isArray(questionIds) || questionIds.length === 0) {
+        return res.status(400).json({ error: "questionIds array is required." });
+    }
+    try {
+        const placeholders = questionIds.map(() => '?').join(',');
+        const rows = await db.all(`SELECT * FROM questions WHERE question_id IN (${placeholders})`, questionIds);
+        const rowMap = new Map(rows.map(r => [r.question_id, r]));
+        const ordered = questionIds.map(id => rowMap.get(id)).filter(Boolean);
+        res.status(200).json({
+            question_count: ordered.length,
+            questions: ordered
+        });
+    } catch (err) {
+        console.error('[Quiz Engine] Error in by-ids endpoint:', err.message);
+        res.status(500).json({ error: "Failed to fetch questions by IDs: " + err.message });
     }
 });
 
@@ -2224,7 +2382,8 @@ app.post('/api/admin/clear-all-questions', async (req, res) => {
 // --- Admin Route: Dashboard Statistics ---
 app.get('/api/admin/stats', async (req, res) => {
     try {
-        const stats = await db.getAdminStats();
+        const language = req.query.language || req.headers['x-user-language'] || null;
+        const stats = await db.getAdminStats(language);
         res.status(200).json(stats);
     } catch (err) {
         res.status(500).json({ error: "Failed to fetch stats: " + err.message });
@@ -4017,6 +4176,19 @@ app.get('/api/user/attempts', async (req, res) => {
     } catch (err) {
         res.status(500).json({ error: "Failed to fetch attempt history: " + err.message });
     }
+});
+
+// 24/7 Question Worker Status & Control Endpoints
+app.get('/api/worker/status', (req, res) => {
+    res.json(cloudWorker.getWorkerStatus());
+});
+
+app.post('/api/worker/start', (req, res) => {
+    res.json(cloudWorker.startWorker());
+});
+
+app.post('/api/worker/stop', (req, res) => {
+    res.json(cloudWorker.stopWorker());
 });
 
 // Get local network IPs
