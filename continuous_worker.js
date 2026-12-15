@@ -24,7 +24,6 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('./database/db');
-const { generateAndPersistQuestions } = require('./auto_question_generator');
 
 const STATUS_FILE = path.join(__dirname, 'public', 'generation_status.json');
 const LOG_FILE = path.join(__dirname, 'generation_log.txt');
@@ -104,6 +103,9 @@ function appendLog(message) {
 }
 
 async function runWorkerLoop() {
+    // Disabled: automatic topic/subtopic question generation is turned off.
+    isRunning = false;
+    return;
     if (isRunning) {
         appendLog('[Cloud Worker] Already running. Skipping duplicate start.');
         return;
