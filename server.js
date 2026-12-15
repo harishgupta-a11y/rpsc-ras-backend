@@ -162,12 +162,11 @@ app.get('/api/admin/generation-status', async (req, res) => {
 
 // Cloud background worker control endpoints
 app.post('/api/admin/worker/start', (req, res) => {
-    try {
-        const result = cloudWorker.startWorker();
-        res.status(200).json(result);
-    } catch (err) {
-        res.status(500).json({ error: err.message });
-    }
+    return res.status(410).json({
+        started: false,
+        disabled: true,
+        message: 'Automatic topic/subtopic question generation is disabled. Only YouTube Smart Practice and Flashcards support auto-generation.'
+    });
 });
 
 app.post('/api/admin/worker/stop', (req, res) => {
@@ -762,36 +761,7 @@ app.all(['/api/quiz/generate', '/quiz/generate'], checkSubscription, async (req,
         console.log(`[Quiz Engine] Compiling ${count} questions. SubjectId: ${sId}, Topics:`, topicIds, `MinuteTopicId: ${minuteTopicId}`, `Language: ${language}`, `Difficulty: ${difficulty}`, `Month: ${month}`, `Year: ${year}`);
         let questions = await db.generateQuiz(userId, topicIds || [], count, language, minuteTopicId, difficulty, month, year, questionFormat, sId);
 
-        if ((!questions || questions.length < count) && (minuteTopicId || (topicIds && topicIds.length > 0) || sId)) {
-            const currentLen = (questions || []).length;
-            const shortfall = count - currentLen;
-            console.log(`[Quiz Engine] Insufficient questions found (${currentLen}/${count}). Triggering automatic on-demand generation with user prompt...`);
-            try {
-                const autoGen = require('./auto_question_generator');
-                const firstTopic = (topicIds && topicIds.length > 0) ? topicIds[0] : null;
-                const genCount = Math.max(shortfall, 10);
-                const genQuestions = await autoGen.generateAndPersistQuestions(db, {
-                    topicId: firstTopic,
-                    minuteTopicId: minuteTopicId,
-                    subjectId: sId,
-                    language: language,
-                    difficulty: difficulty,
-                    questionFormat: questionFormat,
-                    count: genCount
-                });
-                if (genQuestions && genQuestions.length > 0) {
-                    if (!questions) questions = [];
-                    const existingIds = new Set(questions.map(q => q.question_id));
-                    for (const gq of genQuestions) {
-                        if (!existingIds.has(gq.question_id) && questions.length < count) {
-                            questions.push(gq);
-                        }
-                    }
-                }
-            } catch (autoErr) {
-                console.error('[Quiz Engine] Automatic generation fallback error:', autoErr.message);
-            }
-        }
+        // Return existing curated database questions immediately without blocking on AI generation
 
         res.status(200).json({
             user_id: userId,
@@ -1043,25 +1013,7 @@ app.post('/api/quiz/challenge/create', async (req, res) => {
             questions = await db.generateQuiz(null, topicIds || [], questionCount, lang, minuteTopicId, diff, null, null, questionFormat || 'ALL');
         }
 
-        if ((!questions || questions.length === 0) && (minuteTopicId || (topicIds && topicIds.length > 0))) {
-            try {
-                const autoGen = require('./auto_question_generator');
-                const firstTopic = (topicIds && topicIds.length > 0) ? topicIds[0] : null;
-                const genQuestions = await autoGen.generateAndPersistQuestions(db, {
-                    topicId: firstTopic,
-                    minuteTopicId: minuteTopicId,
-                    language: lang,
-                    difficulty: diff,
-                    questionFormat: questionFormat || 'ALL',
-                    count: Math.max(questionCount, 10)
-                });
-                if (genQuestions && genQuestions.length > 0) {
-                    questions = genQuestions.slice(0, questionCount);
-                }
-            } catch (autoErr) {
-                console.error('[Challenge Engine] On-demand auto-generation error:', autoErr.message);
-            }
-        }
+        // Return existing curated database questions cleanly without blocking challenge creation on AI generation
 
         if (!questions || questions.length === 0) {
             const isHi = lang === 'HI';
@@ -1373,27 +1325,11 @@ app.get('/api/admin/download-mains-template', async (req, res) => {
 
 // --- Admin Route: On-Demand Dynamic Question Generation using Custom Prompts ---
 app.post('/api/admin/generate-questions', async (req, res) => {
-    const { topicId, minuteTopicId, subjectId, language, difficulty, questionFormat, count } = req.body;
-    try {
-        const autoGen = require('./auto_question_generator');
-        const questions = await autoGen.generateAndPersistQuestions(db, {
-            topicId: topicId ? parseInt(topicId) : null,
-            minuteTopicId: minuteTopicId ? parseInt(minuteTopicId) : null,
-            subjectId: subjectId ? parseInt(subjectId) : null,
-            language: language || 'HI',
-            difficulty: difficulty || 'ADVANCED',
-            questionFormat: questionFormat || 'CLASSICAL',
-            count: parseInt(count) || 20
-        });
-        return res.status(200).json({
-            success: true,
-            generated_count: questions.length,
-            questions: questions
-        });
-    } catch (err) {
-        console.error('[Admin] Question generation error:', err);
-        return res.status(500).json({ success: false, error: err.message });
-    }
+    return res.status(410).json({
+        success: false,
+        disabled: true,
+        error: 'Automatic topic/subtopic question generation is disabled. Curated questions are added manually; auto-generation is active only for YouTube Smart Practice and Flashcards.'
+    });
 });
 
 // --- Admin Route: Upload and Ingest Mains Questions ---
@@ -4184,7 +4120,11 @@ app.get('/api/worker/status', (req, res) => {
 });
 
 app.post('/api/worker/start', (req, res) => {
-    res.json(cloudWorker.startWorker());
+    return res.status(410).json({
+        started: false,
+        disabled: true,
+        message: 'Automatic topic/subtopic question generation is disabled.'
+    });
 });
 
 app.post('/api/worker/stop', (req, res) => {
@@ -4234,9 +4174,5 @@ app.listen(PORT, '0.0.0.0', () => {
         }
     }, 10 * 60 * 1000); // Ping every 10 minutes
 
-    // Auto-start continuous generation pipeline after 15s boot grace period
-    setTimeout(() => {
-        console.log('[Cloud Worker] Launching continuous 24/7 question generation pipeline...');
-        cloudWorker.startWorker();
-    }, 15000);
+    // Auto-start continuous AI generation worker disabled to prevent unwanted AI question inserts and server stalls
 });

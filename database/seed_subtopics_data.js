@@ -746,5 +746,12 @@ module.exports = [
 
   // Topic 120: Paper IV Unit III
   { topic_id: 120, name: "General English: Essay Writing on Diverse Thematic Areas", lang: "EN" },
-  { topic_id: 120, name: "सामान्य अंग्रेजी: विविध विषयगत क्षेत्रों पर निबंध लेखन", lang: "HI" }
+  { topic_id: 120, name: "सामान्य अंग्रेजी: विविध विषयगत क्षेत्रों पर निबंध लेखन", lang: "HI" },
+
+  // Topic 326: Nuclear Technology & Science Policies
+  { topic_id: 326, name: "Nuclear Technology: Nuclear Power Program, Reactors, Radioisotopes & Safety Protocols", lang: "EN" },
+  { topic_id: 326, name: "परमाणु प्रौद्योगिकी: परमाणु ऊर्जा कार्यक्रम, रिएक्टर, रेडियोआइसोटोप और सुरक्षा प्रोटोकॉल", lang: "HI" },
+  { topic_id: 326, name: "Science and Technology Policies in India & Institutional Ecosystem (DAE, AERB, CSIR, DST)", lang: "EN" },
+  { topic_id: 326, name: "भारत में विज्ञान और प्रौद्योगिकी नीतियां और संस्थागत पारिस्थितिकी तंत्र (DAE, AERB, CSIR, DST)", lang: "HI" }
 ];
+

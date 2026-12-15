@@ -25,7 +25,8 @@ function buildPrompt({
     format = 'CLASSICAL',
     language = 'EN',
     count = 20,
-    existingQuestions = []
+    existingQuestions = [],
+    researchDossier = ''
 }) {
     const isFoundation = (difficulty || 'ADVANCED').toUpperCase() === 'FOUNDATION';
     const isHindi = (language || 'EN').toUpperCase() === 'HI';
@@ -52,25 +53,41 @@ All question text, options, statements, labels, and explanations MUST be written
         : `LANGUAGE MANDATE (STRICT):
 All question text, options, statements, labels, and explanations MUST be written entirely in standard ENGLISH. Do NOT use Hindi or Devanagari script.`;
 
-    // Core Style and Zero Fluff Rules (User verbatim)
+    // Grounding & Core Academic Style Rules
+    let dossierSection = '';
+    if (researchDossier && researchDossier.length > 50) {
+        dossierSection = `
+AUTHORITATIVE RESEARCH DOSSIER (STRICT GROUNDING REQUIREMENT):
+The following verified factual dossier was compiled by our Academic Research Specialist:
+---
+${researchDossier}
+---
+STRICT GROUNDING MANDATE:
+1. Every question, correct answer, and explanation MUST be strictly derived from facts present in the above dossier.
+2. Zero Hallucination: Do NOT invent dates, names, or unverified facts. If a fact cannot be proven from this dossier, do not test it.
+`;
+    }
+
     const coreStyleRules = `
 ${langDirective}
+${dossierSection}
 
-CORE PRINCIPLES (MANDATORY & NON-NEGOTIABLE):
-1. अत्यधिक शब्द-सघनता और गैर-प्रश्नवाचक कोर शैली (Maximum Word Density & Core Non-Interrogative Style):
-   - Eliminate traditional interrogative sentences and long introductory language:
-     ❌ FORBIDDEN: "निम्नलिखित में से कौन सा कथन सही है?", "क्या कारण था?", "किस जिले/ग्रंथ में...", "Which of the following..."
-   - Use Core Keywords Only: End the question directly, in the shortest factual way with a colon (:).
-     ❌ WRONG: "What is the alternative geographical name of 'Jaysamand Lake' located in Udaipur?" / "उदयपुर स्थित 'जयसमंद झील' का भौगोलिक उपनाम क्या है?"
-     ✅ CORRECT CORE: 'जयसमंद झील' का अन्य भौगोलिक नाम: / Alternative geographical name of 'Jaysamand Lake':
-     ❌ WRONG: "राजस्थान के जलवायु वर्गीकरण के संबंध में कोपेन के अनुसार निम्नलिखित में से कौन सा..."
-     ✅ CORRECT CORE: कोपेन वर्गीकरण के अनुसार शुष्क जलवायु प्रदेश (BWhw) का प्रतिनिधि नगर:
-   - The language of questions must be easy for students.
+CORE ACADEMIC STANDARDS:
+1. पूर्ण एवं स्पष्ट अकादमिक शैली (Full Academic Question Quality):
+   - Formulate complete, formal, and authoritative competitive exam questions (RPSC RAS / UPSC standards).
+   - BAN ON TELEGRAPHIC HEADLINES: Never output 2-3 word fragmented titles like "Ajmer founder:", "Thewa center:", "Banas river basin:". Write proper, rigorous academic question stems.
+   - Question stems must be unambiguous, objective, and contextually rich for competitive exam aspirants.
 
 2. अप्रासंगिक संदर्भों और अनावश्यक शब्दों का पूर्ण निष्कासन (Zero Fluff & 100% Micro-facts):
-   - Completely remove historical/geographical filler, non-essential background, or heavy adjectives (e.g. invaluable, unique heritage, profound sacrifice, architectural masterpiece).
+   - Completely remove emotional filler, non-essential background, or subjective praise (e.g. invaluable, unique heritage, profound sacrifice).
    - Retain 100% of micro-facts: exact dates/years, precise coordinates, official committee names, acts, sections, rulers, battles, and percentage statistics.
    - Anti-Reference Ban: Zero bracketed citations like (p. 12), [1], or phrases like "As per the text" / "According to the document". State facts as authoritative, standalone truths.
+
+3. परम तथ्यात्मक सटीकता और उत्तर कुंजी की सत्यता (Absolute Factual & Answer Key Integrity):
+   - ZERO ANSWER KEY MISMATCH: The option designated by "Correct: [1/2/3/4]" MUST factually and indisputably match the question's true answer. Never force an option number just to balance distribution.
+   - FOR 'NOT MATCHED' QUESTIONS: The question asks to identify the FALSE / INCORRECT pair. The designated correct option MUST strictly be the mismatched pair. The other 3 options MUST be authentic, true matches.
+   - FOR 'ASSERTION-REASON' QUESTIONS: Strictly verify causal linkage. If both Assertion and Reason are true facts but Reason is NOT the direct causal explanation of Assertion, the correct option MUST be Option 2, NOT Option 1.
+   - FOR 'MATCH THE COLUMN' QUESTIONS: The code string (e.g. A-III, B-I, C-IV, D-II) MUST precisely match the pairs explained in the Explanation block.
 `;
 
     // Special Injections
@@ -393,7 +410,7 @@ Output only the ${count} raw questions. No introductory text, no headings, no ma
         }
     } else if (formatUpper === 'MATCH') {
         if (!isFoundation) {
-            // ADVANCED MATCH THE COLUMN (Exact User Prompt)
+            // ADVANCED MATCH THE COLUMN (User's Exact Pattern)
             formatPrompt = `
 Act as an expert RPSC RAS paper-setter. Generate exactly ${count} advanced Match the Column MCQs in tabular format for the given topic.
 
@@ -423,8 +440,8 @@ Explanation:
 - W matches [Item]: [Concise reason]
 
 SCRAMBLING & DISTRACTOR RULES:
-- Under NO circumstances should the correct answer be a straight sequential match (e.g., X-I, Y-II, Z-III, W-IV is strictly forbidden).
-- Every question must have a completely unique match sequence (e.g., X-III, Y-I, Z-IV, W-II).
+- Under NO circumstances should the correct answer be a straight sequential match (e.g., X-[i], Y-[ii], Z-[iii], W-[iv] is strictly forbidden).
+- Every question must have a completely unique match sequence (e.g., X-[iii], Y-[i], Z-[iv], W-[ii]).
 - Plausible Distractors: Incorrect options must share at least 1 or 2 correct pairs with the right answer so elimination is non-trivial.
 
 ANSWER KEY DISTRIBUTION (MANDATORY):
@@ -438,7 +455,7 @@ Across the ${count} questions:
 Output only the ${count} raw questions. No introductory text, no headings, no markdown code blocks.
 `;
         } else {
-            // FOUNDATION MATCH THE COLUMN (Exact User Prompt)
+            // FOUNDATION MATCH THE COLUMN (User's Exact Pattern)
             formatPrompt = `
 Act as an expert RPSC RAS paper-setter. Generate exactly ${count} FOUNDATION LEVEL Match the Column MCQs for the given topic.
 
@@ -476,7 +493,7 @@ Explanation:
 - D matches [Item]: [Clear factual reason]
 
 SCRAMBLING RULES:
-- Never make the correct option sequential (A-I, B-II, C-III, D-IV is forbidden).
+- Never make the correct option sequential (A-[i], B-[ii], C-[iii], D-[iv] is forbidden).
 - Options must be 1), 2), 3), 4).
 
 ANSWER KEY DISTRIBUTION (MANDATORY):
@@ -533,9 +550,9 @@ Act as an expert RPSC RAS paper-setter. Generate exactly ${count} ${isFoundation
 
 FORMAT CONSTRAINTS:
 - Every question must start strictly with "Q. "
-- Question phrasing: Core keywords ending with colon (:), identifying the incorrectly matched pair.
+- The question stem MUST embed the specific context/subtopic (e.g. "With reference to [Subtopic Name]...").
 LAYOUT TEMPLATE:
-Q. Identify the pair that is NOT correctly matched:
+Q. With reference to ${subtopicName || topicName}, identify the pair that is NOT correctly matched:
 1) [Entity A] : [Attribute/District/Date A]
 2) [Entity B] : [Attribute/District/Date B]
 3) [Entity C] : [Attribute/District/Date C]
@@ -543,7 +560,7 @@ Q. Identify the pair that is NOT correctly matched:
 Correct: [1/2/3/4]
 Explanation:
 - [Entity of incorrect option]: [Verified correct fact and reason why it is mismatched]
-- [Entity of other option]: [Brief confirmation of correct match]
+- [Entity of other options]: [Brief confirmation of correct matches]
 
 ANSWER KEY DISTRIBUTION (MANDATORY):
 Across the ${count} questions:

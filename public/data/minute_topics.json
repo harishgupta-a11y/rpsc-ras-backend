@@ -1246,7 +1246,7 @@
         "topic_id": 31,
         "minute_topic_name": "Framing of the Indian Constitution (Constituent Assembly, Drafting Committee & Sources)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 100,
         "pyq_count": 0
       },
       {
@@ -1254,7 +1254,7 @@
         "topic_id": 31,
         "minute_topic_name": "भारतीय संविधान का निर्माण (संविधान सभा, प्रारूप समिति एवं स्रोत)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 100,
         "pyq_count": 0
       },
       {
@@ -1262,7 +1262,7 @@
         "topic_id": 31,
         "minute_topic_name": "Preamble of the Constitution (Objectives, Philosophy & Basic Structure Doctrine)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 102,
         "pyq_count": 0
       },
       {
@@ -1270,7 +1270,7 @@
         "topic_id": 31,
         "minute_topic_name": "संविधान की प्रस्तावना (उद्देश्य, दर्शन एवं मूल ढांचा सिद्धांत)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 102,
         "pyq_count": 0
       },
       {
@@ -1278,7 +1278,7 @@
         "topic_id": 31,
         "minute_topic_name": "Citizenship - Articles 5-11 (Acquisition, Termination & Citizenship Amendment Act)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 106,
         "pyq_count": 0
       },
       {
@@ -1286,7 +1286,7 @@
         "topic_id": 31,
         "minute_topic_name": "नागरिकता - अनुच्छेद 5-11 (अर्जन, समाप्ति एवं नागरिकता संशोधन अधिनियम)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 106,
         "pyq_count": 0
       },
       {
@@ -1294,7 +1294,7 @@
         "topic_id": 31,
         "minute_topic_name": "Fundamental Rights - Articles 12-35 (6 Fundamental Rights, Writs & SC Judgments)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 100,
         "pyq_count": 0
       },
       {
@@ -1302,7 +1302,7 @@
         "topic_id": 31,
         "minute_topic_name": "मौलिक अधिकार - अनुच्छेद 12-35 (6 मौलिक अधिकार, रिट एवं न्यायिक निर्णय)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 100,
         "pyq_count": 0
       },
       {
@@ -1310,7 +1310,7 @@
         "topic_id": 31,
         "minute_topic_name": "Directive Principles of State Policy - DPSP Articles 36-51 (Socialist, Gandhian & Liberal Principles)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 118,
         "pyq_count": 0
       },
       {
@@ -1318,7 +1318,7 @@
         "topic_id": 31,
         "minute_topic_name": "राज्य के नीति निर्देशक तत्व - DPSP अनुच्छेद 36-51 (समाजवादी, गांधीवादी एवं उदारवादी सिद्धांत)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 118,
         "pyq_count": 0
       },
       {
@@ -1326,7 +1326,7 @@
         "topic_id": 31,
         "minute_topic_name": "Fundamental Duties - Article 51A (Swaran Singh Committee, 11 Duties & Amendments)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 90,
         "pyq_count": 0
       },
       {
@@ -1334,7 +1334,7 @@
         "topic_id": 31,
         "minute_topic_name": "मौलिक कर्तव्य - अनुच्छेद 51A (स्वर्ण सिंह समिति, 11 कर्तव्य एवं संशोधन)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 90,
         "pyq_count": 0
       }
     ],
@@ -1344,7 +1344,7 @@
         "topic_id": 32,
         "minute_topic_name": "Union Executive: President, Vice-President, Prime Minister & Council of Ministers",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 109,
         "pyq_count": 0
       },
       {
@@ -1352,7 +1352,7 @@
         "topic_id": 32,
         "minute_topic_name": "संघीय कार्यपालिका: राष्ट्रपति, उपराष्ट्रपति, प्रधानमंत्री और मंत्रिपरिषद",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 109,
         "pyq_count": 0
       },
       {
@@ -1360,7 +1360,7 @@
         "topic_id": 32,
         "minute_topic_name": "Union Legislature: Parliament (Lok Sabha, Rajya Sabha), Procedures & Committees",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 120,
         "pyq_count": 0
       },
       {
@@ -1368,7 +1368,7 @@
         "topic_id": 32,
         "minute_topic_name": "संघीय विधायिका: संसद (लोकसभा, राज्यसभा), प्रक्रियाएं और समितियां",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 120,
         "pyq_count": 0
       },
       {
@@ -1376,7 +1376,7 @@
         "topic_id": 32,
         "minute_topic_name": "Union Judiciary: Supreme Court (Jurisdiction, Judicial Review & Judicial Activism)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 110,
         "pyq_count": 0
       },
       {
@@ -1384,7 +1384,7 @@
         "topic_id": 32,
         "minute_topic_name": "संघीय न्यायपालिका: सर्वोच्च न्यायालय (अधिकार क्षेत्र, न्यायिक समीक्षा और न्यायिक सक्रियता)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 110,
         "pyq_count": 0
       },
       {
@@ -1400,7 +1400,7 @@
         "topic_id": 32,
         "minute_topic_name": "Union-State Relations (like Legislative, Administrative & Financial Relations, Finance Commission - Art 280, etc.)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 102,
         "pyq_count": 0
       },
       {
@@ -1408,7 +1408,7 @@
         "topic_id": 32,
         "minute_topic_name": "संघ-राज्य संबंध (विधायी, प्रशासनिक एवं वित्तीय संबंध, वित्त आयोग - अनु. 280 आदि)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 102,
         "pyq_count": 0
       },
       {
@@ -1416,7 +1416,7 @@
         "topic_id": 32,
         "minute_topic_name": "Emergency Provisions - Articles 352, 356, 360 (National Emergency, President's Rule & Financial Emergency)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 110,
         "pyq_count": 0
       },
       {
@@ -1424,7 +1424,7 @@
         "topic_id": 32,
         "minute_topic_name": "आपातकालीन प्रावधान - अनुच्छेद 352, 356, 360 (राष्ट्रीय आपातकाल, राष्ट्रपति शासन एवं वित्तीय आपातकाल)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 110,
         "pyq_count": 0
       }
     ],
@@ -1434,7 +1434,7 @@
         "topic_id": 33,
         "minute_topic_name": "Rural Local Self-Government (73rd Amendment Act, 3-Tier Panchayati Raj & 11th Schedule)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 100,
         "pyq_count": 0
       },
       {
@@ -1442,7 +1442,7 @@
         "topic_id": 33,
         "minute_topic_name": "ग्रामीण स्थानीय स्वशासन (73वां संविधान संशोधन अधिनियम, 3-स्तरीय पंचायती राज एवं 11वीं अनुसूची)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 100,
         "pyq_count": 0
       },
       {
@@ -1450,7 +1450,7 @@
         "topic_id": 33,
         "minute_topic_name": "Urban Local Self-Government (74th Amendment Act, Municipalities/Nagar Nigam & 12th Schedule)",
         "language": "EN",
-        "q_count": 0,
+        "q_count": 109,
         "pyq_count": 0
       },
       {
@@ -1458,7 +1458,7 @@
         "topic_id": 33,
         "minute_topic_name": "शहरी स्थानीय स्वशासन (74वां संविधान संशोधन अधिनियम, नगर पालिकाएं एवं 12वीं अनुसूची)",
         "language": "HI",
-        "q_count": 0,
+        "q_count": 109,
         "pyq_count": 0
       }
     ],

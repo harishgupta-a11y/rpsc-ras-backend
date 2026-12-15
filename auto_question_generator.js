@@ -1,67 +1,43 @@
 /**
- * RPSC RAS Dynamic On-Demand Question Generator
+ * RPSC RAS Multi-Agent Grounded Question Generation Engine
  * 
- * When a student requests a quiz on any topic/subtopic/subject:
- * 1. Reads existing questions from Turso DB for that subtopic.
- * 2. Injects them into the prompt to instruct the model to avoid overlap.
- * 3. Enforces that newly generated questions must NOT overlap more than 60%
- *    with any existing question in that subtopic (verified algorithmically).
- * 4. Persists non-overlapping questions into Turso DB and returns them.
+ * Pipeline:
+ * 1. Agent 1 (Academic Research Specialist): Gathers 20-30 reference factual dossier
+ *    (RBSE, Hindi Granth Academy, State Gazettes - 41 districts, Economic Survey).
+ * 2. Agent 2 (Chief Paper Setter): Formulates questions strictly grounded in the research dossier.
+ * 3. Agent 3 (RPSC RAS Subject Expert) & Agent 4 (UPSC/IAS Benchmark Auditor):
+ *    Dual-expert audit validating syllabus compliance, factual truth, unambiguous distractors,
+ *    and zero leaked answers or solutions.
+ * 4. Administrative Hindi Translation: Verified translation of approved questions with identical keys.
+ * 5. Algorithmic Overlap Enforcement: Ensures <60% overlap against existing questions.
+ * 6. Turso Database Persistence: Stores pristine bilingual pairs.
  */
 
-const { GoogleGenAI } = require('@google/genai');
 const path = require('path');
 const fs = require('fs');
+const { callGemini } = require('./gemini_client');
 const { buildPrompt, buildHindiTranslationPrompt } = require('./prompt_builder');
 const { parseGeneratedQuestions } = require('./question_parser');
-
-// Load environment variables for GEMINI_API_KEY
-const envPath = path.join(__dirname, '.env');
-let apiKeys = [];
-
-if (fs.existsSync(envPath)) {
-    const env = fs.readFileSync(envPath, 'utf8');
-    env.split('\n').forEach(line => {
-        const parts = line.split('=');
-        if (parts[0].trim() === 'GEMINI_API_KEY') {
-            const key = parts.slice(1).join('=').trim();
-            if (key) apiKeys.push(key);
-        }
-        if (parts[0].trim() === 'GEMINI_API_KEYS') {
-            const keys = parts.slice(1).join('=').trim().split(',');
-            keys.forEach(k => { if (k.trim()) apiKeys.push(k.trim()); });
-        }
-    });
-}
-
-// Fallback to process.env
-if (process.env.GEMINI_API_KEY && !apiKeys.includes(process.env.GEMINI_API_KEY)) {
-    apiKeys.push(process.env.GEMINI_API_KEY);
-}
-
-let currentKeyIndex = 0;
-function getActiveKey() {
-    if (apiKeys.length === 0) return null;
-    return apiKeys[currentKeyIndex % apiKeys.length];
-}
-
-function rotateKey() {
-    if (apiKeys.length > 1) {
-        currentKeyIndex = (currentKeyIndex + 1) % apiKeys.length;
-        console.log(`[Auto Generator] Rotated to API Key index ${currentKeyIndex}`);
-    }
-}
+const { buildResearchDossier } = require('./agents/researcher_agent');
+const { reviewQuestionBatchWithDualExperts } = require('./agents/reviewer_agents');
 
 /**
  * Tokenize string into a Set of clean words for Hindi and English.
  */
+const EXAM_STOP_WORDS = new Set([
+    'the', 'of', 'and', 'in', 'to', 'a', 'is', 'that', 'for', 'it', 'as', 'was', 'with', 'on', 'by', 'at', 'from', 'this',
+    'which', 'regarding', 'consider', 'following', 'statements', 'statement', 'correct', 'incorrect', 'given', 'above',
+    'select', 'code', 'list', 'below', 'only', 'both', 'neither', 'either', 'match', 'pair', 'pairs', 'not', 'true', 'false',
+    'निम्नलिखित', 'कथनों', 'कथन', 'पर', 'विचार', 'कीजिए', 'करें', 'कौन', 'सा', 'से', 'सत्य', 'असत्य', 'सही', 'गलत', 'है', 'हैं', 'दिए', 'गए', 'कूट', 'का', 'के', 'की', 'में', 'को', 'और', 'या', 'केवल', 'सुमेलित'
+]);
+
 function tokenize(text) {
     if (!text) return new Set();
     const words = text
         .toLowerCase()
         .replace(/[^\w\s\u0900-\u097F]/g, ' ')
         .split(/\s+/)
-        .filter(w => w.length > 1);
+        .filter(w => w.length > 2 && !EXAM_STOP_WORDS.has(w));
     return new Set(words);
 }
 
@@ -81,56 +57,12 @@ function calculateOverlap(text1, text2) {
         }
     }
 
-    // Overlap relative to the smaller set (measures containment)
     const minSize = Math.min(set1.size, set2.size);
     return matchCount / minSize;
 }
 
 /**
- * Call Gemini model with automatic fallback between gemini-3.5-flash and gemini-3.6-flash
- */
-async function callGemini(prompt) {
-    const key = getActiveKey();
-    if (!key) {
-        throw new Error("No Gemini API Key configured in backend environment.");
-    }
-
-    const genAI = new GoogleGenAI({ apiKey: key });
-    const models = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.7-flash', 'gemini-3.6-flash'];
-    let lastError = null;
-
-    for (let retry = 0; retry < 3; retry++) {
-        for (const modelName of models) {
-            try {
-                console.log(`[Auto Generator] Generating questions with ${modelName} (attempt ${retry + 1})...`);
-                const response = await genAI.models.generateContent({
-                    model: modelName,
-                    contents: prompt
-                });
-
-                if (response && response.text) {
-                    return response.text;
-                }
-            } catch (err) {
-                console.warn(`[Auto Generator] Model ${modelName} returned error:`, err.message);
-                lastError = err;
-                if (err.message && err.message.includes('429')) {
-                    rotateKey();
-                }
-            }
-        }
-        if (retry < 2) {
-            console.log(`[Auto Generator] Transient error encountered. Cooling down for 5 seconds before retry...`);
-            await new Promise(r => setTimeout(r, 5000));
-        }
-    }
-
-    throw lastError || new Error("All Gemini generation attempts failed.");
-}
-
-/**
- * Generate questions on-demand for a syllabus target and persist them to Turso DB,
- * reading existing questions and ensuring max 60% overlap.
+ * Generate questions on-demand for a syllabus target and persist them to Turso DB.
  */
 async function generateAndPersistQuestions(db, {
     topicId = null,
@@ -139,9 +71,9 @@ async function generateAndPersistQuestions(db, {
     language = 'HI',
     difficulty = 'ADVANCED',
     questionFormat = 'CLASSICAL',
-    count = 20
+    count = 10
 }) {
-    console.log(`[Auto Generator] Triggered on-demand generation: topicId=${topicId}, minuteTopicId=${minuteTopicId}, subjectId=${subjectId}, lang=${language}, diff=${difficulty}, format=${questionFormat}, count=${count}`);
+    console.log(`[Question Engine] Initiating generation: topicId=${topicId}, minuteTopicId=${minuteTopicId}, subjectId=${subjectId}, lang=${language}, diff=${difficulty}, format=${questionFormat}, count=${count}`);
 
     let subjectName = '';
     let topicName = '';
@@ -195,11 +127,11 @@ async function generateAndPersistQuestions(db, {
             }
         }
     } catch (e) {
-        console.error('[Auto Generator] Error querying syllabus details:', e.message);
+        console.error('[Question Engine] Error querying syllabus details:', e.message);
     }
 
     if (!topicName && !subjectName) {
-        console.warn('[Auto Generator] Unable to resolve syllabus target, using defaults.');
+        console.warn('[Question Engine] Unable to resolve syllabus target, using defaults.');
         subjectName = 'RPSC RAS General Studies';
         topicName = 'Rajasthan and Indian Administrative Framework';
     }
@@ -224,9 +156,9 @@ async function generateAndPersistQuestions(db, {
                 LIMIT 25
             `, [targetTopicId]);
         }
-        console.log(`[Auto Generator] Read ${existingQuestions.length} existing questions from Turso DB for subtopic "${subtopicName || topicName}".`);
+        console.log(`[Question Engine] Read ${existingQuestions.length} existing questions from DB for "${subtopicName || topicName}".`);
     } catch (readErr) {
-        console.warn('[Auto Generator] Error reading existing questions from DB:', readErr.message);
+        console.warn('[Question Engine] Error reading existing questions from DB:', readErr.message);
     }
 
     // Resolve paired minute topic IDs (one for EN, one for HI)
@@ -236,22 +168,47 @@ async function generateAndPersistQuestions(db, {
         try {
             const currentMt = await db.get('SELECT topic_id, minute_topic_name, language FROM minute_topics WHERE minute_topic_id = ?', [targetMinuteTopicId]);
             if (currentMt) {
+                const enList = await db.all("SELECT minute_topic_id FROM minute_topics WHERE topic_id = ? AND language = 'EN' ORDER BY minute_topic_id ASC", [currentMt.topic_id]);
+                const hiList = await db.all("SELECT minute_topic_id FROM minute_topics WHERE topic_id = ? AND language = 'HI' ORDER BY minute_topic_id ASC", [currentMt.topic_id]);
+
                 if (currentMt.language === 'EN') {
                     enMinuteId = targetMinuteTopicId;
-                    const hiMt = await db.get("SELECT minute_topic_id FROM minute_topics WHERE topic_id = ? AND language = ? LIMIT 1", [currentMt.topic_id, 'HI']);
-                    if (hiMt) hiMinuteId = hiMt.minute_topic_id;
+                    const idx = enList.findIndex(m => m.minute_topic_id === targetMinuteTopicId);
+                    if (idx !== -1 && hiList[idx]) {
+                        hiMinuteId = hiList[idx].minute_topic_id;
+                    } else if (hiList.length > 0) {
+                        hiMinuteId = hiList[0].minute_topic_id;
+                    }
                 } else {
                     hiMinuteId = targetMinuteTopicId;
-                    const enMt = await db.get("SELECT minute_topic_id FROM minute_topics WHERE topic_id = ? AND language = ? LIMIT 1", [currentMt.topic_id, 'EN']);
-                    if (enMt) enMinuteId = enMt.minute_topic_id;
+                    const idx = hiList.findIndex(m => m.minute_topic_id === targetMinuteTopicId);
+                    if (idx !== -1 && enList[idx]) {
+                        enMinuteId = enList[idx].minute_topic_id;
+                    } else if (enList.length > 0) {
+                        enMinuteId = enList[0].minute_topic_id;
+                    }
                 }
             }
         } catch (e) {
-            console.warn('[Auto Generator] Error resolving minute topic siblings:', e.message);
+            console.warn('[Question Engine] Error resolving minute topic siblings:', e.message);
         }
     }
 
-    // 2. Build the tailored prompt using the user's EXACT prompt template in English
+    // STEP 1: Agent 1 (Academic Research Specialist) builds 20-30 reference dossier
+    let researchDossier = '';
+    try {
+        const dossierObj = await buildResearchDossier({
+            subjectName,
+            topicName,
+            subtopicName: subtopicName || topicName,
+            subtopicId: targetMinuteTopicId
+        });
+        researchDossier = dossierObj?.dossierText || '';
+    } catch (dossierErr) {
+        console.warn('[Question Engine] Agent 1 research dossier warning:', dossierErr.message);
+    }
+
+    // STEP 2: Agent 2 (Chief Paper Setter) builds prompt grounded in research dossier
     const enPrompt = buildPrompt({
         subjectName,
         topicName,
@@ -259,95 +216,120 @@ async function generateAndPersistQuestions(db, {
         difficulty: difficulty === 'ALL' ? 'ADVANCED' : difficulty,
         format: questionFormat === 'ALL' ? 'CLASSICAL' : questionFormat,
         language: 'EN',
-        count: count || 20,
-        existingQuestions
+        count: count || 10,
+        existingQuestions,
+        researchDossier
     });
 
-    console.log(`[Auto Generator] Prompt generated (${enPrompt.length} chars) for: "${subjectName} -> ${topicName}"`);
-
-    // 3. Call model to generate English questions
+    console.log(`[Question Engine] Agent 2 formulating questions for: "${subjectName} -> ${topicName}"`);
     const rawEnglishOutput = await callGemini(enPrompt);
     const parsedEnQuestions = parseGeneratedQuestions(rawEnglishOutput);
-    console.log(`[Auto Generator] Successfully parsed ${parsedEnQuestions.length} English questions.`);
+    console.log(`[Question Engine] Agent 2 parsed ${parsedEnQuestions.length} candidate questions.`);
 
     if (parsedEnQuestions.length === 0) {
-        throw new Error("No valid English questions parsed from model output.");
+        throw new Error("No valid candidate questions parsed from paper setter output.");
     }
 
-    // 4. Translate into administrative Hindi using user's exact translation prompt
+    // STEP 3: Agent 3 (RAS Expert) & Agent 4 (IAS Auditor) Joint Review Gate
+    console.log(`[Question Engine] Submitting ${parsedEnQuestions.length} candidates to Joint Examination Board (RAS & IAS Experts)...`);
+    let approvedEnQuestions = [];
+    try {
+        const auditVerdicts = await reviewQuestionBatchWithDualExperts({
+            questions: parsedEnQuestions,
+            dossierText: researchDossier,
+            subjectName,
+            topicName,
+            subtopicName: subtopicName || topicName
+        });
+
+        parsedEnQuestions.forEach((q, idx) => {
+            const verdict = auditVerdicts[idx];
+            if (verdict && verdict.approved) {
+                console.log(`[Question Engine] Candidate ${idx + 1} APPROVED (Score: ${verdict.score}/10, Reason: ${verdict.reason}): "${q.question_text.slice(0, 55)}..."`);
+                approvedEnQuestions.push(q);
+            } else {
+                console.log(`[Question Engine] Candidate ${idx + 1} REJECTED (${verdict?.reason || 'Failed board review'}): "${q.question_text.slice(0, 55)}..."`);
+            }
+        });
+    } catch (auditErr) {
+        console.warn('[Question Engine] Dual expert audit warning:', auditErr.message);
+        approvedEnQuestions = [];
+    }
+
+    if (approvedEnQuestions.length === 0) {
+        console.warn('[Question Engine] Zero candidates approved by Examination Board in this pass.');
+        return [];
+    }
+
+    // STEP 4: Translate approved questions into Administrative Hindi
     const isFoundation = (difficulty || 'ADVANCED').toUpperCase() === 'FOUNDATION';
-    const hiPrompt = buildHindiTranslationPrompt(rawEnglishOutput, isFoundation);
-    console.log(`[Auto Generator] Translating generated questions into Administrative Hindi...`);
+    const approvedEnglishBatch = approvedEnQuestions.map((q, idx) => {
+        return `Q. ${q.question_text}\nA) ${q.option_a}\nB) ${q.option_b}\nC) ${q.option_c}\nD) ${q.option_d}\nCorrect: ${q.correct_option}\nExplanation: ${q.detailed_explanation}\n`;
+    }).join('\n');
+
+    const hiPrompt = buildHindiTranslationPrompt(approvedEnglishBatch, isFoundation);
+    console.log(`[Question Engine] Translating ${approvedEnQuestions.length} approved questions into Administrative Hindi...`);
     let parsedHiQuestions = [];
     try {
         const rawHindiOutput = await callGemini(hiPrompt);
         parsedHiQuestions = parseGeneratedQuestions(rawHindiOutput);
-        console.log(`[Auto Generator] Successfully parsed ${parsedHiQuestions.length} matching Hindi questions.`);
+        console.log(`[Question Engine] Successfully parsed ${parsedHiQuestions.length} matching Hindi questions.`);
     } catch (transErr) {
-        console.warn(`[Auto Generator] Hindi translation warning: ${transErr.message}`);
+        console.warn(`[Question Engine] Hindi translation warning: ${transErr.message}`);
     }
 
-    // 5. Algorithmic overlap check: reject any question with >60% overlap against any existing question
-    const approvedEnQuestions = [];
-    const approvedHiQuestions = [];
+    // STEP 5: Algorithmic overlap check (<60% allowed against existing database)
+    const finalEnQuestions = [];
+    const finalHiQuestions = [];
     const MAX_ALLOWED_OVERLAP = 0.60;
 
-    for (let i = 0; i < parsedEnQuestions.length; i++) {
-        const enQ = parsedEnQuestions[i];
+    for (let i = 0; i < approvedEnQuestions.length; i++) {
+        const enQ = approvedEnQuestions[i];
         const hiQ = parsedHiQuestions[i] || null;
 
-        // Purity check: ensure English questions do not contain predominantly Hindi Devanagari text
+        // Purity check: ensure English questions do not contain Hindi Devanagari text
         const devanagariCount = (enQ.question_text.match(/[\u0900-\u097F]/g) || []).length;
         const totalChars = enQ.question_text.replace(/\s+/g, '').length;
         if (totalChars > 0 && (devanagariCount / totalChars) > 0.15) {
-            console.log(`[Auto Generator] REJECTED English question due to Hindi contamination (${(devanagariCount / totalChars * 100).toFixed(1)}%): "${enQ.question_text.slice(0, 60)}..."`);
+            console.log(`[Question Engine] REJECTED English question due to Hindi contamination: "${enQ.question_text.slice(0, 50)}..."`);
             continue;
         }
 
-        // If Hindi translation is available, verify that Hindi version actually contains Hindi
+        // If Hindi translation is present, ensure it contains Devanagari
         if (hiQ) {
             const hiDevanagari = (hiQ.question_text.match(/[\u0900-\u097F]/g) || []).length;
             const hiTotalChars = hiQ.question_text.replace(/\s+/g, '').length;
             if (hiTotalChars > 0 && (hiDevanagari / hiTotalChars) < 0.20) {
-                console.log(`[Auto Generator] REJECTED Hindi translation due to lack of Hindi characters: "${hiQ.question_text.slice(0, 60)}..."`);
+                console.log(`[Question Engine] REJECTED Hindi translation due to lack of Hindi characters: "${hiQ.question_text.slice(0, 50)}..."`);
                 continue;
             }
         }
 
         let maxOverlap = 0;
-        let mostSimilarQ = null;
-
         for (const eq of existingQuestions) {
             const overlap = calculateOverlap(enQ.question_text, eq.question_text);
             if (overlap > maxOverlap) {
                 maxOverlap = overlap;
-                mostSimilarQ = eq;
             }
         }
 
         if (maxOverlap > MAX_ALLOWED_OVERLAP) {
-            console.log(`[Auto Generator] REJECTED question due to >60% overlap (${(maxOverlap * 100).toFixed(1)}%): "${enQ.question_text.slice(0, 60)}..."`);
+            console.log(`[Question Engine] REJECTED question due to >60% overlap (${(maxOverlap * 100).toFixed(1)}%): "${enQ.question_text.slice(0, 50)}..."`);
         } else {
-            approvedEnQuestions.push(enQ);
-            if (hiQ) approvedHiQuestions.push(hiQ);
+            finalEnQuestions.push(enQ);
+            if (hiQ) finalHiQuestions.push(hiQ);
         }
     }
 
-    const enToInsert = approvedEnQuestions.length > 0 ? approvedEnQuestions : parsedEnQuestions.filter(q => {
-        const devCount = (q.question_text.match(/[\u0900-\u097F]/g) || []).length;
-        const chars = q.question_text.replace(/\s+/g, '').length;
-        return chars === 0 || (devCount / chars) <= 0.15;
-    });
-    const hiToInsert = approvedHiQuestions.length > 0 ? approvedHiQuestions : parsedHiQuestions;
-
-    // 6. Persist paired questions into Turso database (both EN and HI)
+    // STEP 6: Persist strictly paired questions into Turso DB (EN + HI)
     const insertedQuestions = [];
     const diffNorm = (difficulty && difficulty !== 'ALL') ? difficulty.toUpperCase() : 'ADVANCED';
     const requestedLang = (language || 'EN').toUpperCase();
+    const formatNorm = (questionFormat && questionFormat !== 'ALL') ? questionFormat.toUpperCase() : 'CLASSICAL';
 
-    for (let i = 0; i < enToInsert.length; i++) {
-        const enQ = enToInsert[i];
-        const hiQ = hiToInsert[i] || null;
+    for (let i = 0; i < finalEnQuestions.length; i++) {
+        const enQ = finalEnQuestions[i];
+        const hiQ = finalHiQuestions[i] || null;
 
         let enId = null;
         let hiId = null;
@@ -358,8 +340,8 @@ async function generateAndPersistQuestions(db, {
                 INSERT INTO questions (
                     topic_id, minute_topic_id, question_text,
                     option_a, option_b, option_c, option_d,
-                    correct_option, detailed_explanation, language, difficulty
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    correct_option, detailed_explanation, language, difficulty, question_format
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `, [
                 targetTopicId,
                 enMinuteId,
@@ -371,11 +353,12 @@ async function generateAndPersistQuestions(db, {
                 enQ.correct_option,
                 enQ.detailed_explanation,
                 'EN',
-                diffNorm
+                diffNorm,
+                formatNorm
             ]);
             enId = resEn.lastInsertRowid || resEn.lastID;
         } catch (dbErr) {
-            console.error('[Auto Generator] Error inserting EN question into Turso DB:', dbErr.message);
+            console.error('[Question Engine] Error inserting EN question into DB:', dbErr.message);
         }
 
         // Insert matched Hindi question with identical correct_option
@@ -385,8 +368,8 @@ async function generateAndPersistQuestions(db, {
                     INSERT INTO questions (
                         topic_id, minute_topic_id, question_text,
                         option_a, option_b, option_c, option_d,
-                        correct_option, detailed_explanation, language, difficulty
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        correct_option, detailed_explanation, language, difficulty, question_format
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 `, [
                     targetTopicId,
                     hiMinuteId,
@@ -395,18 +378,18 @@ async function generateAndPersistQuestions(db, {
                     hiQ.option_b,
                     hiQ.option_c,
                     hiQ.option_d,
-                    enQ.correct_option, // strictly keep same correct option
+                    enQ.correct_option, // strictly keep identical correct option
                     hiQ.detailed_explanation,
                     'HI',
-                    diffNorm
+                    diffNorm,
+                    formatNorm
                 ]);
                 hiId = resHi.lastInsertRowid || resHi.lastID;
             } catch (dbErr) {
-                console.error('[Auto Generator] Error inserting HI question into Turso DB:', dbErr.message);
+                console.error('[Question Engine] Error inserting HI question into DB:', dbErr.message);
             }
         }
 
-        // Add to result list based on requested language
         if (requestedLang === 'HI' && hiQ) {
             insertedQuestions.push({
                 question_id: hiId,
@@ -421,7 +404,8 @@ async function generateAndPersistQuestions(db, {
                 correct_option: enQ.correct_option,
                 detailed_explanation: hiQ.detailed_explanation,
                 language: 'HI',
-                difficulty: diffNorm
+                difficulty: diffNorm,
+                question_format: formatNorm
             });
         } else {
             insertedQuestions.push({
@@ -437,12 +421,13 @@ async function generateAndPersistQuestions(db, {
                 correct_option: enQ.correct_option,
                 detailed_explanation: enQ.detailed_explanation,
                 language: 'EN',
-                difficulty: diffNorm
+                difficulty: diffNorm,
+                question_format: formatNorm
             });
         }
     }
 
-    console.log(`[Auto Generator] Successfully stored ${insertedQuestions.length} paired questions (bilingual EN + HI) into Turso DB.`);
+    console.log(`[Question Engine] Successfully verified and stored ${insertedQuestions.length} pristine paired questions in Turso DB.`);
     return insertedQuestions;
 }
 

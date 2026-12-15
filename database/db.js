@@ -482,12 +482,7 @@ async function initDatabase() {
             // Ignore if column already exists
         }
 
-        // Migration: Reset minute topics for topics 11, 12, 13, and 102 to use new clean RPSC syllabus subtopics
-        try {
-            await run("DELETE FROM minute_topics WHERE topic_id IN (11, 12, 13, 102);");
-        } catch (e) {
-            console.error("Failed to clear old sub-topics:", e);
-        }
+        // Migration: Old sub-topic reset removed
         // Migration: Update parent topics 11, 12, 13 to match new syllabus text
         try {
             await run("UPDATE topics SET topic_name = 'Cultural Foundations of India - Indus & Vedic Age; Religious ideas of 6th Century BC (Ajivakas, Buddhism & Jainism)' WHERE topic_id = 11");
@@ -1986,31 +1981,32 @@ module.exports = {
         // Format filter
         let formatFilter = "";
         if (questionFormat === 'ASSERTION_REASON') {
-          formatFilter = " AND (q.question_text LIKE '%Assertion%Reason%' OR q.question_text LIKE '%कथन%कारण%' OR q.question_text LIKE '%अभिकथन%कारण%') ";
+          formatFilter = " AND (q.question_format = 'ASSERTION_REASON' OR (q.question_text LIKE '%Assertion%Reason%' OR q.question_text LIKE '%कथन%कारण%' OR q.question_text LIKE '%अभिकथन%कारण%')) ";
         } else if (questionFormat === 'MATCH') {
-          formatFilter = " AND (q.question_text LIKE '%Match%Column%' OR q.question_text LIKE '%Match%List%' OR q.question_text LIKE '%Column I%Column II%' OR q.question_text LIKE '%List-I%List-II%' OR q.question_text LIKE '%List I%List II%' OR q.question_text LIKE '%Match the following%' OR q.question_text LIKE '%सुमेलित%' OR q.question_text LIKE '%सूची I%सूची II%' OR q.question_text LIKE '%सूची-I%सूची-II%' OR q.question_text LIKE '%स्तंभ I%स्तंभ II%' OR q.question_text LIKE '%स्तंभ-I%स्तंभ-II%' OR q.question_text LIKE '%मिलान%') " +
-                         " AND q.question_text NOT LIKE '%not correctly matched%' AND q.question_text NOT LIKE '%सुमेलित नहीं%' AND q.question_text NOT LIKE '%सही नहीं है%' AND q.question_text NOT LIKE '%असत्य%' AND q.question_text NOT LIKE '%असंगत%' ";
+          formatFilter = " AND (q.question_format = 'MATCH' OR ((q.question_text LIKE '%Match%Column%' OR q.question_text LIKE '%Match%List%' OR q.question_text LIKE '%Column I%Column II%' OR q.question_text LIKE '%List-I%List-II%' OR q.question_text LIKE '%List I%List II%' OR q.question_text LIKE '%Match the following%' OR q.question_text LIKE '%सुमेलित%' OR q.question_text LIKE '%सूची I%सूची II%' OR q.question_text LIKE '%सूची-I%सूची-II%' OR q.question_text LIKE '%स्तंभ I%स्तंभ II%' OR q.question_text LIKE '%स्तंभ-I%स्तंभ-II%' OR q.question_text LIKE '%मिलान%') " +
+                         " AND q.question_text NOT LIKE '%not correctly matched%' AND q.question_text NOT LIKE '%सुमेलित नहीं%' AND q.question_text NOT LIKE '%सही नहीं है%' AND q.question_text NOT LIKE '%असत्य%' AND q.question_text NOT LIKE '%असंगत%')) ";
         } else if (questionFormat === 'STATEMENT') {
-          formatFilter = " AND (q.question_text LIKE '%statements%correct%' OR q.question_text LIKE '%statement%correct%' OR q.question_text LIKE '%Consider the following statements%' OR q.question_text LIKE '%statements given above%' OR q.question_text LIKE '%कथनों पर विचार%' OR q.question_text LIKE '%कथनों में से%सही%' OR q.question_text LIKE '%कथन%सही%') " +
+          formatFilter = " AND (q.question_format = 'STATEMENT' OR ((q.question_text LIKE '%statements%correct%' OR q.question_text LIKE '%statement%correct%' OR q.question_text LIKE '%Consider the following statements%' OR q.question_text LIKE '%statements given above%' OR q.question_text LIKE '%कथनों पर विचार%' OR q.question_text LIKE '%कथनों में से%सही%' OR q.question_text LIKE '%कथन%सही%') " +
                          " AND q.question_text NOT LIKE '%Assertion%Reason%' AND q.question_text NOT LIKE '%कथन%कारण%' AND q.question_text NOT LIKE '%अभिकथन%कारण%' " +
-                         " AND q.question_text NOT LIKE '%Column%' AND q.question_text NOT LIKE '%List%' AND q.question_text NOT LIKE '%स्तंभ%' AND q.question_text NOT LIKE '%सूची%' ";
+                         " AND q.question_text NOT LIKE '%Column%' AND q.question_text NOT LIKE '%List%' AND q.question_text NOT LIKE '%स्तंभ%' AND q.question_text NOT LIKE '%सूची%')) ";
         } else if (questionFormat === 'CHRONOLOGY') {
-          formatFilter = " AND (" +
+          formatFilter = " AND (q.question_format = 'CHRONOLOGY' OR (" +
                          "  q.question_text LIKE '%chronol%' OR q.question_text LIKE '%Arrange%' OR q.question_text LIKE '%sequence%' OR " +
                          "  q.question_text LIKE '%order of%' OR q.question_text LIKE '%ascending order%' OR q.question_text LIKE '%descending order%' OR " +
                          "  q.question_text LIKE '%कालक्रम%' OR q.question_text LIKE '%कालानुक्रम%' OR q.question_text LIKE '%कालक्रमीय%' OR q.question_text LIKE '%कालक्रमानुसार%' OR " +
                          "  q.question_text LIKE '%सही क्रम%' OR q.question_text LIKE '%क्रम में%' OR q.question_text LIKE '%व्यवस्थित%' OR " +
                          "  q.question_text LIKE '%आरोही क्रम%' OR q.question_text LIKE '%अवरोही क्रम%'" +
-                         ") ";
+                         ")) ";
         } else if (questionFormat === 'NOT_MATCHED') {
-          formatFilter = " AND (q.question_text LIKE '%not correctly matched%' OR q.question_text LIKE '%सुमेलित नहीं%' OR q.question_text LIKE '%सही नहीं है%' OR q.question_text LIKE '%असत्य%' OR q.question_text LIKE '%असंगत%') ";
-        } else if (questionFormat === 'DIRECT') {
-          formatFilter = " AND q.question_text NOT LIKE '%Assertion%Reason%' AND q.question_text NOT LIKE '%कथन%कारण%' AND q.question_text NOT LIKE '%अभिकथन%कारण%' " +
+          formatFilter = " AND (q.question_format = 'NOT_MATCHED' OR (q.question_text LIKE '%not correctly matched%' OR q.question_text LIKE '%सुमेलित नहीं%' OR q.question_text LIKE '%सही नहीं है%' OR q.question_text LIKE '%असत्य%' OR q.question_text LIKE '%असंगत%')) ";
+        } else if (questionFormat === 'DIRECT' || questionFormat === 'CLASSICAL') {
+          formatFilter = " AND (q.question_format = 'CLASSICAL' OR (q.question_format IS NULL " +
+                         " AND q.question_text NOT LIKE '%Assertion%Reason%' AND q.question_text NOT LIKE '%कथन%कारण%' AND q.question_text NOT LIKE '%अभिकथन%कारण%' " +
                          " AND q.question_text NOT LIKE '%Column%' AND q.question_text NOT LIKE '%List%' AND q.question_text NOT LIKE '%स्तंभ%' AND q.question_text NOT LIKE '%सूची%' AND q.question_text NOT LIKE '%सुमेलित%' AND q.question_text NOT LIKE '%मिलान%' " +
                          " AND q.question_text NOT LIKE '%Consider the following statements%' AND q.question_text NOT LIKE '%कथनों पर विचार%' AND q.question_text NOT LIKE '%statements%correct%' AND q.question_text NOT LIKE '%कथनों में से%सही%' " +
                          " AND q.question_text NOT LIKE '%chronol%' AND q.question_text NOT LIKE '%Arrange%' AND q.question_text NOT LIKE '%sequence%' AND q.question_text NOT LIKE '%order of%' AND q.question_text NOT LIKE '%ascending order%' AND q.question_text NOT LIKE '%descending order%' " +
                          " AND q.question_text NOT LIKE '%कालक्रम%' AND q.question_text NOT LIKE '%कालानुक्रम%' AND q.question_text NOT LIKE '%कालक्रमीय%' AND q.question_text NOT LIKE '%कालक्रमानुसार%' AND q.question_text NOT LIKE '%सही क्रम%' AND q.question_text NOT LIKE '%क्रम में%' AND q.question_text NOT LIKE '%व्यवस्थित%' AND q.question_text NOT LIKE '%आरोही क्रम%' AND q.question_text NOT LIKE '%अवरोही क्रम%' " +
-                         " AND q.question_text NOT LIKE '%not correctly matched%' AND q.question_text NOT LIKE '%सुमेलित नहीं%' AND q.question_text NOT LIKE '%सही नहीं है%' AND q.question_text NOT LIKE '%असत्य%' AND q.question_text NOT LIKE '%असंगत%' ";
+                         " AND q.question_text NOT LIKE '%not correctly matched%' AND q.question_text NOT LIKE '%सुमेलित नहीं%' AND q.question_text NOT LIKE '%सही नहीं है%' AND q.question_text NOT LIKE '%असत्य%' AND q.question_text NOT LIKE '%असंगत%')) ";
         }
 
         const userHistoryFilter = userId 
@@ -2022,7 +2018,7 @@ module.exports = {
             questions = await all(`
                 SELECT q.*, t.topic_name FROM questions q
                 JOIN topics t ON q.topic_id = t.topic_id
-                WHERE (q.minute_topic_id = ? OR q.topic_id = (SELECT topic_id FROM minute_topics WHERE minute_topic_id = ?))
+                WHERE q.minute_topic_id = ?
                   AND (q.language = ? OR ? = '')
                   ${diffFilter}
                   ${caFilter}
@@ -2030,7 +2026,7 @@ module.exports = {
                   ${userHistoryFilter}
                 ORDER BY RANDOM()
                 LIMIT ?
-            `, [minuteTopicId, minuteTopicId, language, language, ...diffParams, ...caParams, ...userHistoryParams, limit]);
+            `, [minuteTopicId, language, language, ...diffParams, ...caParams, ...userHistoryParams, limit]);
         } else if (topicIds && Array.isArray(topicIds) && topicIds.length > 0) {
             const placeholders = topicIds.map(() => '?').join(',');
             questions = await all(`
@@ -2084,11 +2080,11 @@ module.exports = {
             const loadedParams = loadedIds.length > 0 ? loadedIds : [];
 
             if (minuteTopicId) {
-                // Tier 1: Try recycling with exact filters on minute_topic_id or parent topic
+                // Tier 1: Try recycling with exact filters on minute_topic_id
                 recycledQuestions = await all(`
                     SELECT q.*, t.topic_name FROM questions q
                     JOIN topics t ON q.topic_id = t.topic_id
-                    WHERE (q.minute_topic_id = ? OR q.topic_id = (SELECT topic_id FROM minute_topics WHERE minute_topic_id = ?))
+                    WHERE q.minute_topic_id = ?
                       AND (q.language = ? OR ? = '')
                       ${diffFilter}
                       ${caFilter}
@@ -2096,7 +2092,7 @@ module.exports = {
                       ${loadedFilter}
                     ORDER BY RANDOM()
                     LIMIT ?
-                `, [minuteTopicId, minuteTopicId, language, language, ...diffParams, ...caParams, ...loadedParams, extraLimit]);
+                `, [minuteTopicId, language, language, ...diffParams, ...caParams, ...loadedParams, extraLimit]);
 
                 // Tier 2: If still short and a difficulty filter was applied, relax difficulty filter
                 if (recycledQuestions.length < extraLimit && diffFilter) {
@@ -2107,14 +2103,14 @@ module.exports = {
                     const relaxedDiffQs = await all(`
                         SELECT q.*, t.topic_name FROM questions q
                         JOIN topics t ON q.topic_id = t.topic_id
-                        WHERE (q.minute_topic_id = ? OR q.topic_id = (SELECT topic_id FROM minute_topics WHERE minute_topic_id = ?))
+                        WHERE q.minute_topic_id = ?
                           AND (q.language = ? OR ? = '')
                           ${caFilter}
                           ${formatFilter}
                           ${curFilter}
                         ORDER BY RANDOM()
                         LIMIT ?
-                    `, [minuteTopicId, minuteTopicId, language, language, ...caParams, ...curParams, needed]);
+                    `, [minuteTopicId, language, language, ...caParams, ...curParams, needed]);
                     recycledQuestions.push(...relaxedDiffQs);
                 }
 
@@ -2127,13 +2123,13 @@ module.exports = {
                     const relaxedFormatQs = await all(`
                         SELECT q.*, t.topic_name FROM questions q
                         JOIN topics t ON q.topic_id = t.topic_id
-                        WHERE (q.minute_topic_id = ? OR q.topic_id = (SELECT topic_id FROM minute_topics WHERE minute_topic_id = ?))
+                        WHERE q.minute_topic_id = ?
                           AND (q.language = ? OR ? = '')
                           ${caFilter}
                           ${curFilter}
                         ORDER BY RANDOM()
                         LIMIT ?
-                    `, [minuteTopicId, minuteTopicId, language, language, ...caParams, ...curParams, needed]);
+                    `, [minuteTopicId, language, language, ...caParams, ...curParams, needed]);
                     recycledQuestions.push(...relaxedFormatQs);
                 }
 
@@ -2156,30 +2152,7 @@ module.exports = {
                     `, [minuteTopicId, language, language, ...curParams, needed]);
                     recycledQuestions.push(...parentQs);
 
-                    // If still fewer than limit questions in requested language, generate shortfall on demand in that exact language
-                    if (questions.length + recycledQuestions.length < limit) {
-                        try {
-                            const mt = await get("SELECT topic_id FROM minute_topics WHERE minute_topic_id = ?", [minuteTopicId]);
-                            if (mt && mt.topic_id) {
-                                const shortfall = limit - (questions.length + recycledQuestions.length);
-                                console.log(`[Quiz Engine] Shortfall of ${shortfall} questions in ${language} for Subtopic ${minuteTopicId}. Triggering on-demand generation...`);
-                                const { generateAndPersistQuestions } = require('../auto_question_generator');
-                                const onDemand = await generateAndPersistQuestions(module.exports, {
-                                    topicId: mt.topic_id,
-                                    minuteTopicId: minuteTopicId,
-                                    language: language,
-                                    difficulty: difficulty && difficulty !== 'ALL' ? difficulty : 'FOUNDATION',
-                                    questionFormat: questionFormat && questionFormat !== 'ALL' ? questionFormat : 'CLASSICAL',
-                                    count: Math.max(shortfall, 10)
-                                });
-                                if (onDemand && onDemand.length > 0) {
-                                    recycledQuestions.push(...onDemand);
-                                }
-                            }
-                        } catch (genErr) {
-                            console.error("[Quiz Engine] On-demand generation failed:", genErr.message);
-                        }
-                    }
+                    // Keep strictly to genuine curated database questions without blocking on AI generation
                 }
             } else if (topicIds && Array.isArray(topicIds) && topicIds.length > 0) {
                 const placeholders = topicIds.map(() => '?').join(',');
@@ -2335,19 +2308,25 @@ module.exports = {
     },
 
     // Admin Stats
-    getAdminStats: async () => {
+    getAdminStats: async (language = null) => {
+        const langFilter = language ? ` WHERE (language = ? OR ? = '')` : "";
+        const langParams = language ? [language, language] : [];
         const usersCount = await get("SELECT COUNT(*) as count FROM users");
-        const questionsCount = await get("SELECT COUNT(*) as count FROM questions");
+        const questionsCount = await get(`SELECT COUNT(*) as count FROM questions${langFilter}`, langParams);
         const mainsQuestionsCount = await get("SELECT COUNT(*) as count FROM mains_questions");
+        const qCountSql = language 
+            ? `(SELECT COUNT(*) FROM questions WHERE topic_id = t.topic_id AND (language = ? OR ? = ''))`
+            : `(SELECT COUNT(*) FROM questions WHERE topic_id = t.topic_id)`;
+        const topicsParams = language ? [language, language] : [];
         const topicsStats = await all(`
             SELECT t.topic_id, t.topic_name, s.subject_name, 
-            (SELECT COUNT(*) FROM questions WHERE topic_id = t.topic_id) as q_count,
+            ${qCountSql} as q_count,
             (SELECT COUNT(*) FROM mains_questions WHERE topic_id = t.topic_id) as mq_count
             FROM topics t
             JOIN units u ON t.unit_id = u.unit_id
             JOIN subjects s ON u.subject_id = s.subject_id
             GROUP BY t.topic_id
-        `);
+        `, topicsParams);
         return {
             usersCount: usersCount.count,
             questionsCount: questionsCount.count,
@@ -2388,11 +2367,10 @@ module.exports = {
         // Resolve subtopic language and parent topic_id
         const subtopic = await get("SELECT topic_id, language FROM minute_topics WHERE minute_topic_id = ?", [minuteTopicId]);
         const targetLang = subtopic ? subtopic.language : 'EN';
-        const parentTopicId = subtopic ? subtopic.topic_id : null;
 
         // Step 1: Query exact minute_topic_id with matching language
         let sql = `
-            SELECT q.question_id, q.question_text, q.option_a, q.option_b,
+            SELECT q.question_id, SUBSTR(q.question_text, 1, 600) as question_text, SUBSTR(q.option_a, 1, 150) as option_a, SUBSTR(q.option_b, 1, 150) as option_b, q.question_format,
                    (uqh.question_id IS NOT NULL) as is_attempted
             FROM questions q
             LEFT JOIN user_quiz_history uqh ON q.question_id = uqh.question_id AND uqh.user_id = ?
@@ -2404,45 +2382,6 @@ module.exports = {
             params.push(difficulty);
         }
         let questions = await all(sql, params);
-
-        // Step 2: Fallback - Relax difficulty on this exact subtopic while PRESERVING language
-        if (questions.length === 0 && difficulty && difficulty !== 'ALL') {
-            questions = await all(`
-                SELECT q.question_id, q.question_text, q.option_a, q.option_b,
-                       (uqh.question_id IS NOT NULL) as is_attempted
-                FROM questions q
-                LEFT JOIN user_quiz_history uqh ON q.question_id = uqh.question_id AND uqh.user_id = ?
-                WHERE q.minute_topic_id = ? AND (q.language = ? OR ? = '')
-            `, [userId || -1, minuteTopicId, targetLang, targetLang]);
-        }
-
-        // Step 3: Fallback - If 0 questions, query entire parent topic strictly in this language
-        if (questions.length === 0 && parentTopicId) {
-            let topicSql = `
-                SELECT q.question_id, q.question_text, q.option_a, q.option_b,
-                       (uqh.question_id IS NOT NULL) as is_attempted
-                FROM questions q
-                LEFT JOIN user_quiz_history uqh ON q.question_id = uqh.question_id AND uqh.user_id = ?
-                WHERE q.topic_id = ? AND (q.language = ? OR ? = '')
-            `;
-            const topicParams = [userId || -1, parentTopicId, targetLang, targetLang];
-            if (difficulty && difficulty !== 'ALL') {
-                topicSql += ` AND q.difficulty = ?`;
-                topicParams.push(difficulty);
-            }
-            questions = await all(topicSql, topicParams);
-
-            // Step 4: If parent topic with difficulty is empty, relax difficulty on parent topic while PRESERVING language
-            if (questions.length === 0 && difficulty && difficulty !== 'ALL') {
-                questions = await all(`
-                    SELECT q.question_id, q.question_text, q.option_a, q.option_b,
-                           (uqh.question_id IS NOT NULL) as is_attempted
-                    FROM questions q
-                    LEFT JOIN user_quiz_history uqh ON q.question_id = uqh.question_id AND uqh.user_id = ?
-                    WHERE q.topic_id = ? AND (q.language = ? OR ? = '')
-                `, [userId || -1, parentTopicId, targetLang, targetLang]);
-            }
-        }
         
         let arTotal = 0, arAttempted = 0;
         let matchTotal = 0, matchAttempted = 0;
@@ -2454,12 +2393,39 @@ module.exports = {
         let totalAttempted = 0;
         
         questions.forEach(q => {
-            const text = q.question_text || '';
-            const optA = q.option_a || '';
-            const optB = q.option_b || '';
             const attempted = q.is_attempted === 1 || q.is_attempted === true;
             if (attempted) totalAttempted++;
             
+            // Priority 1: Check explicit question_format stored in database
+            const fmt = (q.question_format || '').trim().toUpperCase();
+            if (fmt === 'ASSERTION_REASON' || fmt === 'NOT_MATCHED' || fmt === 'MATCH' || fmt === 'CHRONOLOGY' || fmt === 'STATEMENT' || fmt === 'CLASSICAL' || fmt === 'DIRECT') {
+                if (fmt === 'ASSERTION_REASON') {
+                    arTotal++;
+                    if (attempted) arAttempted++;
+                } else if (fmt === 'NOT_MATCHED') {
+                    notMatchedTotal++;
+                    if (attempted) notMatchedAttempted++;
+                } else if (fmt === 'MATCH') {
+                    matchTotal++;
+                    if (attempted) matchAttempted++;
+                } else if (fmt === 'CHRONOLOGY') {
+                    chronoTotal++;
+                    if (attempted) chronoAttempted++;
+                } else if (fmt === 'STATEMENT') {
+                    stmtTotal++;
+                    if (attempted) stmtAttempted++;
+                } else { // CLASSICAL or DIRECT
+                    directTotal++;
+                    if (attempted) directAttempted++;
+                }
+                return;
+            }
+
+            // Priority 2: Fallback heuristic regex checks for legacy rows with empty question_format
+            const text = q.question_text || '';
+            const optA = q.option_a || '';
+            const optB = q.option_b || '';
+
             // Check Assertion-Reason
             const isAR = /(?:Assertion\s*\(A\)|कथन\s*\(A\)|कथन\s*\(a\)|अभिकथन\s*\(A\)|अभिकथन\s*\(a\))\s*:\s*/i.test(text);
             if (isAR) {
@@ -2494,14 +2460,14 @@ module.exports = {
             }
 
             // Check Multi-Statement
-            const isStmt = /(?:^[A-D]\s*[\.:-]|^\([A-D]\)|^[I-IVXix]+\s*[\.:-]|^\([I-IVXix]+\)|^\d+\s*[\.:-])/m.test(text) || /(?:कथनों पर विचार|statements|उपर्युक्त कथनों)/i.test(text);
+            const isStmt = (/(?:^[A-D]\s*[\.:-]|^\([A-D]\)|^[I-IVXix]+\s*[\.:-]|^\([I-IVXix]+\)|^\d+\s*[\.:-])/m.test(text) || /(?:कथनों पर विचार|statements|उपर्युक्त कथनों)/i.test(text));
             if (isStmt) {
                 stmtTotal++;
                 if (attempted) stmtAttempted++;
                 return;
             }
 
-            // Direct
+            // Direct / Classical
             directTotal++;
             if (attempted) directAttempted++;
         });

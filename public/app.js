@@ -540,6 +540,16 @@ function startCountdownTimer() {
   }, 1000);
 }
 
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
 function renderCurrentQuestion() {
   const q = state.activeQuiz.questions[state.activeQuiz.currentIndex];
   if (!q) return;
@@ -547,10 +557,52 @@ function renderCurrentQuestion() {
   const qIndex = state.activeQuiz.currentIndex;
   const totalQ = state.activeQuiz.questions.length;
 
-  document.getElementById('exam-q-counter').textContent = `प्रश्न ${qIndex + 1} / ${totalQ}`;
+  document.getElementById('exam-q-counter').textContent = (state.language === 'EN') ? `Question ${qIndex + 1} / ${totalQ}` : `प्रश्न ${qIndex + 1} / ${totalQ}`;
   
   // Parse question text and statements
   let rawText = q.question_text || '';
+  const isNotMatched = /not correctly matched|सुमेलित नहीं|सही नहीं है|असत्य कथन|असंगत युग्म/i.test(rawText) || (q.question_format === 'NOT_MATCHED');
+
+  // Format badge update
+  const formatBadge = document.getElementById('exam-q-format-badge');
+  if (formatBadge) {
+    if (isNotMatched) {
+      formatBadge.textContent = state.language === 'EN' ? 'Not Matched / Negative' : 'सुमेलित नहीं / असत्य युग्म';
+    } else if (q.question_format) {
+      formatBadge.textContent = q.question_format;
+    }
+  }
+
+  // Trap alert banner for Not Matched questions
+  let trapAlertEl = document.getElementById('exam-trap-alert');
+  if (!trapAlertEl) {
+    trapAlertEl = document.createElement('div');
+    trapAlertEl.id = 'exam-trap-alert';
+    const qTextEl = document.getElementById('exam-q-text');
+    if (qTextEl && qTextEl.parentNode) {
+      qTextEl.parentNode.insertBefore(trapAlertEl, qTextEl);
+    }
+  }
+  if (trapAlertEl) {
+    if (isNotMatched) {
+      trapAlertEl.style.display = 'block';
+      trapAlertEl.className = 'trap-alert-box';
+      trapAlertEl.innerHTML = `
+        <div class="trap-alert-header">
+          <span class="trap-alert-icon">⚠️</span>
+          <span class="trap-alert-title">${state.language === 'EN' ? 'TRAP ALERT: Identify the pair / statement that is NOT correct!' : 'सावधान: असत्य / सुमेलित नहीं युग्म छांटिए!'}</span>
+        </div>
+        <div class="trap-marking-chips">
+          <span class="scoring-chip chip-correct">+1.33 ${state.language === 'EN' ? 'Correct' : 'सही अंक'}</span>
+          <span class="scoring-chip chip-negative">-0.44 ${state.language === 'EN' ? 'Negative' : 'नेगेटिव'}</span>
+          <span class="scoring-chip chip-neutral">0.00 ${state.language === 'EN' ? 'Option 5 Neutral' : 'विकल्प 5 सुरक्षित'}</span>
+        </div>
+      `;
+    } else {
+      trapAlertEl.style.display = 'none';
+    }
+  }
+
   const statementMatches = rawText.match(/^[A-D]\.\s*.*$/gm);
   const stmtContainer = document.getElementById('exam-statement-container');
   
@@ -565,7 +617,7 @@ function renderCurrentQuestion() {
       stmtCard.className = 'statement-card';
       const letter = stmt.trim().charAt(0);
       const text = stmt.trim().substring(2).trim();
-      stmtCard.innerHTML = `<span class="statement-badge">${letter}</span> <span>${text}</span>`;
+      stmtCard.innerHTML = `<span class="statement-badge">${letter}</span> <span>${escapeHtml(text)}</span>`;
       stmtContainer.appendChild(stmtCard);
     });
     document.getElementById('exam-q-text').textContent = cleanText.trim();
@@ -583,19 +635,63 @@ function renderCurrentQuestion() {
     { key: '2', label: '2', text: q.option_b },
     { key: '3', label: '3', text: q.option_c },
     { key: '4', label: '4', text: q.option_d },
-    { key: '5', label: '5', text: 'अनुत्तरित प्रश्न (Question not attempted / OMR Option 5)', isOmr: true }
+    { key: '5', label: '5', text: state.language === 'EN' ? 'Question not attempted (OMR Option 5)' : 'अनुत्तरित प्रश्न (Question not attempted / OMR Option 5)', isOmr: true }
   ];
 
   const currentChoice = state.activeQuiz.userChoices[q.question_id];
+  const isPracticeAnswered = (state.activeQuiz.mode === 'PRACTICE' && currentChoice);
 
   opts.forEach(opt => {
     const card = document.createElement('div');
-    card.className = 'option-card' + (currentChoice === opt.key ? ' selected' : '') + (opt.isOmr ? ' option-omr-5' : '');
+    const isSelected = currentChoice === opt.key;
+    const isCorrect = opt.key === String(q.correct_option);
+    
+    let extraCardClass = '';
+    if (isSelected) extraCardClass += ' selected';
+    if (opt.isOmr) extraCardClass += ' option-omr-5';
+
+    if (isPracticeAnswered) {
+      if (isCorrect) {
+        extraCardClass += ' practice-correct';
+      } else if (isSelected && !isCorrect) {
+        extraCardClass += opt.isOmr ? ' practice-omr-neutral' : ' practice-incorrect';
+      }
+    }
+
+    card.className = 'option-card' + extraCardClass;
     card.onclick = () => selectOptionChoice(opt.key);
+
+    const pairMatch = (isNotMatched && !opt.isOmr) ? String(opt.text || '').match(/^(.+?)\s*(?::|—|–|-)\s*(.+)$/) : null;
+
+    let optionContentHtml = '';
+    if (pairMatch) {
+      optionContentHtml = `
+        <div class="option-pair-chips">
+          <span class="chip-entity">${escapeHtml(pairMatch[1].trim())}</span>
+          <span class="chip-divider">⇄</span>
+          <span class="chip-attribute">${escapeHtml(pairMatch[2].trim())}</span>
+        </div>
+      `;
+    } else {
+      optionContentHtml = `<div class="option-text">${escapeHtml(opt.text || '')}</div>`;
+    }
+
+    // Inline status badge in practice mode for Not Matched questions
+    let badgeHtml = '';
+    if (isPracticeAnswered && isNotMatched && !opt.isOmr) {
+      if (isCorrect) {
+        badgeHtml = `<div class="badge-pair-status mismatch-answer">${state.language === 'EN' ? '❌ Mismatched Pair (The Answer)' : '❌ असंगत युग्म (यही सही उत्तर है)'}</div>`;
+      } else {
+        badgeHtml = `<div class="badge-pair-status match-true">${state.language === 'EN' ? '✓ Correctly Matched Pair' : '✓ सुमेलित / सत्य युग्म'}</div>`;
+      }
+    }
 
     card.innerHTML = `
       <div class="option-letter">${opt.label}</div>
-      <div class="option-text">${opt.text}</div>
+      <div class="option-body" style="flex: 1;">
+        ${optionContentHtml}
+        ${badgeHtml}
+      </div>
     `;
     optionsList.appendChild(card);
   });
@@ -606,14 +702,51 @@ function renderCurrentQuestion() {
     drawer.style.display = 'block';
     const banner = document.getElementById('explanation-status-banner');
     const body = document.getElementById('explanation-content-body');
-    const isCorrect = currentChoice === q.correct_option;
+    const isCorrect = currentChoice === String(q.correct_option);
 
     if (banner) {
-      banner.className = 'explanation-status-banner ' + (isCorrect ? 'correct' : 'incorrect');
-      banner.textContent = isCorrect ? '✓ सही उत्तर! (Correct Answer)' : `✗ गलत उत्तर! (सही विकल्प: ${q.correct_option})`;
+      banner.className = 'explanation-status-banner ' + (isCorrect ? 'correct' : (currentChoice === '5' ? 'omr' : 'incorrect'));
+      if (currentChoice === '5') {
+        banner.textContent = state.language === 'EN' ? '⚪ Question Not Attempted (Neutral / No Negative Marks)' : '⚪ अनुत्तरित प्रश्न (विकल्प 5: कोई नेगेटिव मार्किंग नहीं)';
+      } else {
+        banner.textContent = isCorrect 
+          ? (state.language === 'EN' ? '✓ Correct Answer!' : '✓ सही उत्तर! (Correct Answer)') 
+          : (state.language === 'EN' ? `✗ Incorrect! (Correct Option: ${q.correct_option})` : `✗ गलत उत्तर! (सही विकल्प: ${q.correct_option})`);
+      }
     }
     if (body) {
-      body.innerHTML = formatExplanationBullets(q.detailed_explanation || 'व्याख्या उपलब्ध नहीं है।');
+      let auditMatrixHtml = '';
+      if (isNotMatched) {
+        const rows = [
+          { key: '1', text: q.option_a },
+          { key: '2', text: q.option_b },
+          { key: '3', text: q.option_c },
+          { key: '4', text: q.option_d },
+        ];
+        auditMatrixHtml = `
+          <div class="pair-audit-matrix">
+            <div class="pair-audit-header">
+              <span>🔍</span>
+              <span>${state.language === 'EN' ? 'Pair Truth Audit Matrix' : 'युग्म सत्यता सत्यापन तालिका'}</span>
+            </div>
+            <div class="pair-audit-rows">
+              ${rows.map(r => {
+                if (!r.text) return '';
+                const isMismatch = String(q.correct_option).trim() === r.key;
+                return `
+                  <div class="pair-audit-row ${isMismatch ? 'mismatched' : 'matched'}">
+                    <span class="pair-audit-text">(${r.key}) ${escapeHtml(r.text)}</span>
+                    <span class="pair-audit-badge ${isMismatch ? 'badge-mismatch' : 'badge-match'}">
+                      ${isMismatch ? (state.language === 'EN' ? '❌ Mismatched' : '❌ असंगत') : (state.language === 'EN' ? '✓ True Match' : '✓ सुमेलित')}
+                    </span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+      body.innerHTML = auditMatrixHtml + formatExplanationBullets(q.detailed_explanation || (state.language === 'EN' ? 'Detailed solution available.' : 'विस्तृत समाधान उपलब्ध है।'));
     }
   } else {
     drawer.style.display = 'none';
@@ -621,7 +754,7 @@ function renderCurrentQuestion() {
 
   // Prev / Next button states
   document.getElementById('btn-prev-q').disabled = qIndex === 0;
-  document.getElementById('btn-next-q').textContent = (qIndex === totalQ - 1) ? 'समीक्षा करें (Review) →' : 'अगला (Next) →';
+  document.getElementById('btn-next-q').textContent = (qIndex === totalQ - 1) ? (state.language === 'EN' ? 'Review & Submit →' : 'समीक्षा करें (Review) →') : (state.language === 'EN' ? 'Next →' : 'अगला (Next) →');
 
   renderCbtPalette();
 }
@@ -694,7 +827,11 @@ function renderCbtPalette() {
 
 function formatExplanationBullets(text) {
   if (!text) return '';
-  const lines = text.split(/\n|\r\n/).map(l => l.trim()).filter(Boolean);
+  let normalized = text;
+  if (!normalized.includes('\n')) {
+    normalized = normalized.replace(/([।\.])\s*(?=(?:कथन\s*(?:I|II|III|IV|\d)|Statement\s*(?:I|II|III|IV|\d)|[A-D]\s*(?:का मिलान|is matched)|\*|-))/gi, '$1\n');
+  }
+  const lines = normalized.split(/\n|\r\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length > 1) {
     return '<ul>' + lines.map(l => `<li>${l.replace(/^[-*•]\s*/, '')}</li>`).join('') + '</ul>';
   }
@@ -959,14 +1096,23 @@ function setupKeyboardShortcuts() {
     // In Exam view
     const examView = document.getElementById('view-exam');
     if (examView && examView.classList.contains('active')) {
-      if (['1', '2', '3', '4', '5'].includes(e.key)) {
-        selectOptionChoice(e.key);
+      const keyMap = {
+        '1': '1', '2': '2', '3': '3', '4': '4', '5': '5',
+        'Numpad1': '1', 'Numpad2': '2', 'Numpad3': '3', 'Numpad4': '4', 'Numpad5': '5',
+        'a': '1', 'b': '2', 'c': '3', 'd': '4', 'e': '5',
+        'A': '1', 'B': '2', 'C': '3', 'D': '4', 'E': '5'
+      };
+      
+      if (keyMap[e.key] || keyMap[e.code]) {
+        selectOptionChoice(keyMap[e.key] || keyMap[e.code]);
       } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
         navigateQuestion(1);
       } else if (e.key === 'ArrowLeft') {
         navigateQuestion(-1);
       } else if (e.key.toLowerCase() === 'r') {
         toggleMarkForReview();
+      } else if (e.key.toLowerCase() === 'x' || e.key === 'Delete' || e.key === 'Backspace') {
+        clearCurrentChoice();
       }
     }
   });
